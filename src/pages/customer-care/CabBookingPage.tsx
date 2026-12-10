@@ -829,10 +829,16 @@ export default function CabBookingPage() {
                       >
                         {(rateCard?.classes ?? []).map(c => {
                           const p = c.packages.find(x => x.rental_type === rentalType);
+                          const supply = c.vehicle_category_id
+                            ? meta?.fleet?.by_category?.[String(c.vehicle_category_id)]
+                            : undefined;
                           return (
                             <MenuItem key={c.vehicle_class} value={c.vehicle_class}>
                               <Stack direction="row" justifyContent="space-between" width="100%" gap={2}>
-                                <span>{c.label}{c.seating_capacity ? ` · ${c.seating_capacity} seats` : ""}</span>
+                                <span>
+                                  {c.label}{c.seating_capacity ? ` · ${c.seating_capacity} seats` : ""}
+                                  {supply ? ` · ${supply.ready} ready` : ""}
+                                </span>
                                 <span style={{ color: "#6B7280" }}>
                                   {p ? `₹${num(p.price).toLocaleString("en-IN")}` : `no ${rentalType.toLowerCase()} rate`}
                                 </span>
@@ -842,6 +848,31 @@ export default function CabBookingPage() {
                         })}
                       </Select>
                     </FormControl>
+
+                    {/* Supply behind the chosen class: a class with no ready cab
+                        is a promise the branch cannot keep today. */}
+                    {(() => {
+                      const cls = rateCard?.classes.find(c => c.vehicle_class === rateClass);
+                      const supply = cls?.vehicle_category_id
+                        ? meta?.fleet?.by_category?.[String(cls.vehicle_category_id)]
+                        : undefined;
+                      if (!supply) return null;
+                      return (
+                        <Stack direction="row" gap={1} flexWrap="wrap" mt={-1.5} mb={2}>
+                          <Chip
+                            size="small"
+                            label={`${supply.ready} cab${supply.ready === 1 ? "" : "s"} ready`}
+                            color={supply.ready > 0 ? "success" : "default"}
+                            variant={supply.ready > 0 ? "outlined" : "filled"}
+                            sx={{ fontWeight: 700 }}
+                          />
+                          <Chip size="small" label={`${supply.partners} partner${supply.partners === 1 ? "" : "s"}`} variant="outlined" sx={{ fontWeight: 600 }} />
+                          {supply.on_trip > 0 && (
+                            <Chip size="small" label={`${supply.on_trip} on trip`} variant="outlined" sx={{ fontWeight: 600 }} />
+                          )}
+                        </Stack>
+                      );
+                    })()}
 
                     {rateClass && (
                       <>
@@ -979,6 +1010,23 @@ export default function CabBookingPage() {
                                   <Typography fontSize={12} color="text.secondary">
                                     {vc.seating_capacity ? `${vc.seating_capacity} seats` : "Standard"}
                                   </Typography>
+                                  {(() => {
+                                    // What the branch actually has in this class, so the
+                                    // desk does not sell a category it cannot run today.
+                                    const supply = meta?.fleet?.by_category?.[String(vc.id)];
+                                    if (!supply) return null;
+                                    const fuels = Array.from(new Set(
+                                      (meta?.fleet?.vehicles ?? [])
+                                        .filter(v => v.vehicle_category_id === vc.id && v.fuel_type)
+                                        .map(v => String(v.fuel_type).toLowerCase()),
+                                    ));
+                                    return (
+                                      <Typography fontSize={11} color={supply.ready > 0 ? "success.main" : "warning.main"} mt={0.25}>
+                                        {supply.ready} ready · {supply.partners} partner{supply.partners === 1 ? "" : "s"}
+                                        {fuels.length > 0 ? ` · ${fuels.join("/")}` : ""}
+                                      </Typography>
+                                    );
+                                  })()}
                                 </Box>
                                 {pricing ? (
                                   <Box textAlign="right" flexShrink={0}>
