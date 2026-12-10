@@ -23,6 +23,7 @@ import { format } from "date-fns";
 import {
   CareService, CabQuotePanel, HotelQuotePanel, TourQuotePanel,
 } from "./CareSessionQuote";
+import type { CabBookingPrefill } from "./CareCabQuotePanel";
 
 type Step = "lookup" | "register" | "found" | "service" | "quote";
 
@@ -39,6 +40,8 @@ interface Props {
     customer: CustomerLookup,
     action: "booking" | "issue",
     service?: BookingService,
+    /** The trip the agent already priced — the booking desk opens on it. */
+    cabPrefill?: CabBookingPrefill,
   ) => void;
 }
 
@@ -441,7 +444,7 @@ export default function CustomerLookupModal({ open, onClose, initialMobile, onCu
             {service === "CAB" && (
               <CabQuotePanel
                 customerId={customer.customer_id!}
-                onBook={() => { onCustomerSelected(customer, "booking", "CAB"); handleClose(); }}
+                onBook={prefill => { onCustomerSelected(customer, "booking", "CAB", prefill); handleClose(); }}
                 onIssue={() => { onCustomerSelected(customer, "issue"); handleClose(); }}
               />
             )}

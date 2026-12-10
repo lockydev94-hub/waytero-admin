@@ -10,14 +10,13 @@ import {
   MenuItem, Paper, Stack, TextField, Typography, alpha, useTheme,
 } from "@mui/material";
 import {
-  BookOnline, DirectionsCar, HeadsetMic, Hotel as HotelIcon,
+  BookOnline, HeadsetMic, Hotel as HotelIcon,
   Refresh, TravelExplore,
 } from "@mui/icons-material";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 
 import {
-  customerCareService, CabBookingMeta, CabBookingQuote,
-  HotelBookingMeta, HotelBookingQuote,
+  customerCareService, HotelBookingMeta, HotelBookingQuote,
 } from "../../../services/customerCare.service";
 import { tourService, TourPackage } from "../../../services/tour.service";
 import { apiErrorMessage } from "../../../utils/apiError";
@@ -33,7 +32,7 @@ interface QuotePanelProps {
 const num = (value: number | string | null | undefined) => Number(value ?? 0);
 const money = (value: number | string | null | undefined) =>
   `₹${num(value).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const localDateTime = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
+
 
 function QuoteActions({
   bookLabel, ready, onBook, onIssue,
@@ -114,192 +113,10 @@ function QuoteCard({
 }
 
 // ── Cab ───────────────────────────────────────────────────────
-
-export function CabQuotePanel({ customerId, onBook, onIssue }: QuotePanelProps) {
-  const [meta, setMeta] = useState<CabBookingMeta | null>(null);
-  const [metaLoading, setMetaLoading] = useState(true);
-  const [cityId, setCityId] = useState<number | "">("");
-  const [tripType, setTripType] = useState("LOCAL");
-  const [vehicleId, setVehicleId] = useState<number | "">("");
-  const [pickup, setPickup] = useState("");
-  const [drop, setDrop] = useState("");
-  const [pickupAt, setPickupAt] = useState(() => localDateTime(new Date(Date.now() + 2 * 3600_000)));
-  const [returnAt, setReturnAt] = useState("");
-  const [quote, setQuote] = useState<CabBookingQuote | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    customerCareService.getCabMeta()
-      .then(data => {
-        setMeta(data);
-        if (data.cities[0]) setCityId(data.cities[0].id);
-        if (data.vehicle_categories[0]) setVehicleId(data.vehicle_categories[0].id);
-        const enabled = data.trip_types?.filter(t => t.enabled).map(t => t.code) ?? [];
-        if (enabled[0]) setTripType(enabled[0]);
-      })
-      .catch(e => setError(apiErrorMessage(e, "Could not load cab pricing data.")))
-      .finally(() => setMetaLoading(false));
-  }, []);
-
-  useEffect(() => {
-    setQuote(null);
-    setError("");
-  }, [cityId, tripType, vehicleId, pickup, drop, pickupAt, returnAt]);
-
-  const tripTypes = meta?.trip_types?.filter(t => t.enabled) ?? [];
-  const roundTrip = tripType === "ROUND_TRIP";
-
-  async function getQuote() {
-    if (!cityId || !vehicleId) { setError("Choose a city and vehicle first."); return; }
-    if (pickup.trim().length < 3 || drop.trim().length < 3) {
-      setError("Enter both pickup and drop locations.");
-      return;
-    }
-    if (!pickupAt) { setError("Choose a pickup date and time."); return; }
-    if (roundTrip && !returnAt) { setError("Choose a return date and time for the round trip."); return; }
-    setLoading(true);
-    setError("");
-    try {
-      const result = await customerCareService.quoteCabBooking({
-        city_id: Number(cityId),
-        vehicle_category_id: Number(vehicleId),
-        trip_type: tripType,
-        pickup_location: pickup.trim(),
-        drop_location: drop.trim(),
-        pickup_datetime: new Date(pickupAt).toISOString(),
-        return_datetime: roundTrip && returnAt ? new Date(returnAt).toISOString() : null,
-        customer_id: customerId,
-      });
-      setQuote(result);
-    } catch (e: any) {
-      setQuote(null);
-      setError(apiErrorMessage(e, "Could not price this cab trip."));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (metaLoading) return <Box sx={{ display: "grid", placeItems: "center", py: 6 }}><CircularProgress /></Box>;
-
-  return (
-    <Stack gap={2}>
-      <Alert severity="info" icon={<DirectionsCar />} sx={{ borderRadius: 2.5 }}>
-        Get the live per-km cab price with the customer on the call. Continue to the
-        cab desk only when they are ready to book.
-      </Alert>
-
-      {error && <Alert severity="error" onClose={() => setError("")} sx={{ borderRadius: 2 }}>{error}</Alert>}
-
-      <Grid container spacing={2}>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            select fullWidth size="small" label="City"
-            value={cityId}
-            onChange={e => setCityId(Number(e.target.value))}
-          >
-            {(meta?.cities ?? []).map(city => (
-              <MenuItem key={city.id} value={city.id}>{city.name}</MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            select fullWidth size="small" label="Trip type"
-            value={tripType}
-            onChange={e => setTripType(e.target.value)}
-          >
-            {tripTypes.map(type => (
-              <MenuItem key={type.code} value={type.code}>{type.code.replace(/_/g, " ")}</MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            select fullWidth size="small" label="Vehicle"
-            value={vehicleId}
-            onChange={e => setVehicleId(Number(e.target.value))}
-          >
-            {(meta?.vehicle_categories ?? []).map(category => (
-              <MenuItem key={category.id} value={category.id}>
-                {category.category_name}{category.seating_capacity ? ` · ${category.seating_capacity} seats` : ""}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth size="small" type="datetime-local" label="Pickup"
-            value={pickupAt} onChange={e => setPickupAt(e.target.value)}
-            InputLabelProps={{ shrink: true }}
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth size="small" label="Pickup location"
-            value={pickup} onChange={e => setPickup(e.target.value)}
-            placeholder="e.g. Bhubaneswar Airport"
-          />
-        </Grid>
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth size="small" label="Drop location"
-            value={drop} onChange={e => setDrop(e.target.value)}
-            placeholder="e.g. Cuttack Bus Stand"
-          />
-        </Grid>
-        {roundTrip && (
-          <Grid item xs={12} sm={6}>
-            <TextField
-              fullWidth size="small" type="datetime-local" label="Return"
-              value={returnAt} onChange={e => setReturnAt(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-          </Grid>
-        )}
-      </Grid>
-
-      <Button
-        variant="outlined"
-        startIcon={loading ? <CircularProgress size={15} /> : <Refresh />}
-        onClick={getQuote}
-        disabled={loading}
-        sx={{ alignSelf: "flex-start", borderRadius: 2, textTransform: "none", fontWeight: 700 }}
-      >
-        Get cab price
-      </Button>
-
-      {quote && (
-        <QuoteCard
-          title={`${meta?.vehicle_categories.find(v => v.id === vehicleId)?.category_name ?? "Cab"} · ${tripType.replace(/_/g, " ")}`}
-          subtitle={`${num(quote.distance_km).toLocaleString("en-IN", { maximumFractionDigits: 1 })} km · ${num(quote.billable_km).toLocaleString("en-IN", { maximumFractionDigits: 1 })} billable km`}
-        >
-          <PriceLine label="Base fare" value={money(quote.base_fare)} />
-          <PriceLine label="Distance charge" value={money(quote.distance_charge)} />
-          <PriceLine label="Driver allowance" value={money(quote.driver_allowance)} />
-          <PriceLine label="Night charge" value={money(quote.night_charge)} />
-          <PriceLine label="Toll" value={money(quote.toll)} />
-          <PriceLine label="Waiting" value={money(quote.waiting)} />
-          <Divider />
-          <PriceLine label="Estimated total" value={money(quote.total)} strong />
-          {quote.notes?.length > 0 && (
-            <Alert severity="info" sx={{ mt: 0.5, borderRadius: 2, py: 0.25 }}>
-              {quote.notes.map(note => (
-                <Typography key={note} variant="caption" display="block">{note}</Typography>
-              ))}
-            </Alert>
-          )}
-          <QuoteActions
-            bookLabel="Continue to cab booking"
-            ready
-            onBook={onBook}
-            onIssue={onIssue}
-          />
-        </QuoteCard>
-      )}
-    </Stack>
-  );
-}
+// The advanced panel lives in its own file: it carries the fleet
+// supply, the rate-card packages and the prefill for the booking desk.
+export { default as CabQuotePanel } from "./CareCabQuotePanel";
+export type { CabBookingPrefill } from "./CareCabQuotePanel";
 
 // ── Tour ──────────────────────────────────────────────────────
 
@@ -495,7 +312,7 @@ export function HotelQuotePanel({ onBook, onIssue }: QuotePanelProps) {
   return (
     <Stack gap={2}>
       <Alert severity="info" icon={<HotelIcon />} sx={{ borderRadius: 2.5 }}>
-        Price the stay live, including rooms, occupancy and GST. Continue to the
+        Price the stay live, including rooms and occupancy. Continue to the
         hotel desk only when the customer is ready to confirm.
       </Alert>
 
@@ -593,8 +410,12 @@ export function HotelQuotePanel({ onBook, onIssue }: QuotePanelProps) {
           subtitle={`${quote.room_category_name} · ${quote.nights} night${quote.nights > 1 ? "s" : ""} · ${quote.rooms_count} room${quote.rooms_count > 1 ? "s" : ""}`}
         >
           <PriceLine label="Room charges" value={money(quote.base_amount)} />
-          <PriceLine label="Taxable amount" value={money(quote.taxable_amount)} />
-          <PriceLine label={`GST (${quote.gst_percent}%)`} value={money(quote.gst_amount)} />
+          {quote.gst_amount > 0 && (
+            <>
+              <PriceLine label="Taxable amount" value={money(quote.taxable_amount)} />
+              <PriceLine label={`GST (${quote.gst_percent}%)`} value={money(quote.gst_amount)} />
+            </>
+          )}
           <PriceLine label="Average nightly" value={money(quote.average_nightly_rate)} />
           <Divider />
           <PriceLine label="Customer pays" value={money(quote.total_amount)} strong />

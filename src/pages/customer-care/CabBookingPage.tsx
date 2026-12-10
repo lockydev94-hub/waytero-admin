@@ -10,7 +10,7 @@
 //   • Honest coupon suggestions from the same validator that redeems them
 // ============================================================
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   Box, Stack, Typography, Button, TextField, Select,
   MenuItem, FormControl, InputLabel, CircularProgress,
@@ -37,9 +37,10 @@ import {
   RentalRateCard, RentalQuote, RateClass, CabTripCheck,
 } from "../../services/customerCare.service";
 import { apiErrorMessage } from "../../utils/apiError";
-import { settingsService, ApiIntegration } from "../../services/settings.service";
 import LocationAutocomplete from "./components/LocationAutocomplete";
 import GoogleMapPickerModal, { PickedLocation } from "./components/GoogleMapPickerModal";
+import { useGoogleMaps, type MapsStatus } from "./components/maps";
+import type { CabBookingPrefill } from "./components/CareCabQuotePanel";
 
 // ── Trip type config ──────────────────────────────────────────
 const TRIP_TYPES = [
@@ -106,63 +107,22 @@ interface LocationState {
 }
 const EMPTY_LOC: LocationState = { address: "", lat: null, lng: null };
 
-// ── Maps status type ──────────────────────────────────────────
-// "idle"    = not yet checked
-// "loading" = script loading
-// "ok"      = script loaded AND API calls working
-// "billing" = script loaded but billing/auth error on actual API call
-// "error"   = script failed to load entirely
-type MapsStatus = "idle" | "loading" | "ok" | "billing" | "error";
-
-// ── Google Maps script loader (singleton) ─────────────────────
-declare global { interface Window { google: any; _gmapsLoaded?: boolean; _gmapsCallbacks?: (() => void)[]; } }
-
-function loadGoogleMapsScript(apiKey: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (window.google?.maps?.places) { resolve(); return; }
-    if (window._gmapsLoaded === false) {
-      (window._gmapsCallbacks ??= []).push(resolve);
-      return;
-    }
-    window._gmapsLoaded = false;
-    window._gmapsCallbacks = [resolve];
-    (window as any).__gmapsReady = () => {
-      window._gmapsLoaded = true;
-      (window._gmapsCallbacks ?? []).forEach(cb => cb());
-      window._gmapsCallbacks = [];
-    };
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry&callback=__gmapsReady`;
-    script.async = true; script.defer = true;
-    script.onerror = () => reject(new Error("script_load_failed"));
-    document.head.appendChild(script);
-  });
-}
-
-// ── Probe: test if Maps API actually works (billing check) ─────
-// We do a tiny geocode request. If billing is disabled Google returns
-// REQUEST_DENIED or OVER_DAILY_LIMIT instead of OK/ZERO_RESULTS.
-function probeMapsApi(): Promise<"ok" | "billing"> {
-  return new Promise((resolve) => {
-    if (!window.google?.maps?.Geocoder) { resolve("billing"); return; }
-    const geocoder = new window.google.maps.Geocoder();
-    geocoder.geocode({ address: "India" }, (_: any, status: string) => {
-      // OK or ZERO_RESULTS = API is working
-      // REQUEST_DENIED / OVER_DAILY_LIMIT / UNKNOWN_ERROR = billing issue
-      if (status === "OK" || status === "ZERO_RESULTS") {
-        resolve("ok");
-      } else {
-        resolve("billing");
-      }
-    });
-  });
-}
+// ── Maps ─────────────────────────────────────────────────────
+// The loader/probe live in ./components/maps so the customer-care price
+// panel opened over this page reuses the same script tag.
 
 // ── Main Component ─────────────────────────────────────────────
 export default function CabBookingPage() {
   const { customerId } = useParams<{ customerId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const theme = useTheme();
+
+  // The customer-care panel quotes a trip before opening this page; that
+  // quote arrives in navigation state so the desk re-opens on the same
+  // city, cab, route and time instead of a blank form.
+  const prefill = (location.state as { cabPrefill?: CabBookingPrefill } | null)?.cabPrefill;
+  const prefillApplied = useRef(false);
 
   // ── UI state
   const [step, setStep]           = useState(0);
@@ -173,8 +133,7 @@ export default function CabBookingPage() {
   const [success, setSuccess]     = useState<CabBookingCreateResult | null>(null);
 
   // ── Maps API
-  const [mapsApiKey, setMapsApiKey] = useState<string>("");
-  const [mapsStatus, setMapsStatus] = useState<MapsStatus>("idle");
+  const { apiKey: mapsApiKey, status: mapsStatus } = useGoogleMaps();
   // Derived helper
   const mapsOk = mapsStatus === "ok";
 
@@ -229,34 +188,6 @@ export default function CabBookingPage() {
   const [pickupMapOpen, setPickupMapOpen] = useState(false);
   const [dropMapOpen,   setDropMapOpen]   = useState(false);
 
-  // ── Load API integrations on mount ────────────────────────────
-  useEffect(() => {
-    (async () => {
-      try {
-        const integrations: ApiIntegration[] = await (settingsService as any).getApiIntegrations();
-        const maps = integrations.find(
-          (i) => i.service_type === "GOOGLE_MAPS" && i.is_active && i.configuration?.api_key
-        );
-        if (!maps?.configuration?.api_key) return; // no key → stay in manual mode
-
-        const key = maps.configuration.api_key.trim();
-        setMapsApiKey(key);
-        setMapsStatus("loading");
-
-        try {
-          await loadGoogleMapsScript(key);
-          // Script loaded — now probe whether billing/auth actually works
-          const probeResult = await probeMapsApi();
-          setMapsStatus(probeResult); // "ok" or "billing"
-        } catch {
-          setMapsStatus("error");
-        }
-      } catch {
-        // Failed to fetch integrations — stay in manual mode silently
-      }
-    })();
-  }, []);
-
   // ── Load cab meta ─────────────────────────────────────────────
   useEffect(() => {
     (async () => {
@@ -264,9 +195,27 @@ export default function CabBookingPage() {
         const data = await customerCareService.getCabMeta();
         setMeta(data);
         if (data.cities.length === 1) setCityId(data.cities[0].id);
+
+        if (prefill && !prefillApplied.current) {
+          prefillApplied.current = true;
+          setCityId(prefill.city_id);
+          setTripType(prefill.trip_type);
+          setPricingMode(prefill.pricing_mode);
+          if (prefill.vehicle_category_id) setVcatId(prefill.vehicle_category_id);
+          if (prefill.vehicle_class) setRateClass(prefill.vehicle_class);
+          if (prefill.rental_type) setRentalType(prefill.rental_type);
+          if (prefill.hours) setDutyHours(prefill.hours);
+          if (prefill.km) setDutyKm(prefill.km);
+          setAfterMidnight(!!prefill.returned_after_midnight);
+          setPickup(prefill.pickup);
+          setDrop(prefill.drop);
+          setPickupDt(prefill.pickup_datetime ? new Date(prefill.pickup_datetime) : null);
+          setReturnDt(prefill.return_datetime ? new Date(prefill.return_datetime) : null);
+        }
       } catch { setError("Failed to load booking metadata."); }
       finally { setMetaLoading(false); }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Reload pricing when city changes ─────────────────────────

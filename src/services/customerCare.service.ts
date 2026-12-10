@@ -103,8 +103,52 @@ export interface VehicleCategory {
   icon_url: string | null;
 }
 
+/** One physical partner cab, as the desk sees it before quoting. */
+export interface FleetVehicle {
+  id: number;
+  registration_number: string;
+  vehicle_brand: string | null;
+  vehicle_model: string | null;
+  fuel_type: string | null;
+  seating_capacity: number | null;
+  status: string;
+  vehicle_category_id: number | null;
+  category_name: string | null;
+  city_id: number | null;
+  city_name: string | null;
+  partner_id: number | null;
+  partner_name: string | null;
+  partner_mobile: string | null;
+  availability_status: string; // AVAILABLE | ON_TRIP | UNAVAILABLE | UNKNOWN
+  cab_model_name: string | null;
+}
+
+export interface FleetCategorySupply {
+  vehicle_category_id: number;
+  ready: number;
+  on_trip: number;
+  maintenance: number;
+  total: number;
+  partners: number;
+}
+
+/** Supply behind each vehicle category in the quoted city.
+ *  `ready` = assignable now (vehicle ACTIVE); on-trip / maintenance are
+ *  reported separately so a count is never mistaken for availability. */
+export interface CabFleet {
+  city_id: number | null;
+  ready: number;
+  on_trip: number;
+  total: number;
+  partner_count: number;
+  by_category: Record<string, FleetCategorySupply>;
+  vehicles: FleetVehicle[];
+}
+
 export interface CabBookingMeta {
   vehicle_categories: VehicleCategory[];
+  /** Cabs and partners the branch has in the quoted city. */
+  fleet?: CabFleet;
   /** Every cab product and whether Settings → Cab Booking allows it. */
   trip_types: { code: string; enabled: boolean }[];
   pricing: Record<string, Record<string, {
@@ -202,6 +246,9 @@ export interface RatePackage {
   extra_km_rate: DecimalValue;
   driver_allowance: DecimalValue;
   midnight_return_charge: DecimalValue;
+  /** Night-duty surcharge for a late pickup, already in the quote total. */
+  night_charge: DecimalValue;
+  night_charge_type: "FIXED" | "PERCENTAGE" | "PER_KM";
   toll_included: boolean;
   parking_included: boolean;
   night_halt_included: boolean;

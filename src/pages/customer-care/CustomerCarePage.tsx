@@ -21,6 +21,7 @@ import { customerCareService, CareLogItem, CareStats, CustomerLookup } from "../
 import CareStatsBar        from "./components/CareStatsBar";
 import CareLogsTable       from "./components/CareLogsTable";
 import CustomerLookupModal from "./components/CustomerLookupModal";
+import type { CabBookingPrefill } from "./components/CareCabQuotePanel";
 import IssueLogModal       from "./components/IssueLogModal";
 import CustomerProfileDrawer from "./components/CustomerProfileDrawer";
 import LogDetailModal      from "./components/LogDetailModal";
@@ -125,16 +126,21 @@ export default function CustomerCarePage() {
     customer: CustomerLookup,
     action: "booking" | "issue",
     service?: "CAB" | "HOTEL" | "TOUR",
+    cabPrefill?: CabBookingPrefill,
   ) {
     setSelectedCustomer(customer);
     if (action === "booking") {
-      // Route to the chosen service's dedicated booking page.
+      // Route to the chosen service's dedicated booking page. The cab desk
+      // receives the trip the agent already quoted, so nothing has to be
+      // typed twice while the customer is on the call.
       if (service === "HOTEL") {
         navigate(`/customer-care/hotel-booking/${customer.customer_id}`);
       } else if (service === "TOUR") {
         navigate(`/customer-care/tour-booking/${customer.customer_id}`);
       } else {
-        navigate(`/customer-care/cab-booking/${customer.customer_id}`);
+        navigate(`/customer-care/cab-booking/${customer.customer_id}`, {
+          state: cabPrefill ? { cabPrefill } : undefined,
+        });
       }
     } else {
       setIssueOpen(true);
