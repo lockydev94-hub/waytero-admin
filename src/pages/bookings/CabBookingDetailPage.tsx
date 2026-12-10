@@ -359,8 +359,8 @@ export default function CabBookingDetailPage() {
           {[
             ["1 · Assign partner", "Pick an approved partner. They get a push to accept within the deadline — no accept, the cab reverts to Pending Assignment."],
             ["2 · Assign driver + vehicle", "Once the partner accepts, set the driver and vehicle for the trip."],
-            ["3 · Start & close trip", "The partner starts the trip (start KM) and closes it (end KM) — closing computes the final amount, commission, payout and GST."],
-            ["4 · Collect payment", "Payment is taken by the partner (app) or by you on the Trip Assistance console. This records the mode and generates the tax invoice."],
+            ["3 · Start & close trip", "The partner starts the trip (start KM) and closes it (end KM) — closing computes the final amount, commission and payout."],
+            ["4 · Collect payment", "Payment is taken by the partner (app) or by you on the Trip Assistance console. This records the mode and generates the invoice."],
             ["5 · Settle", "Head to Settlements → settle the cab. The partner wallet is credited net of TDS/commission, coupon is disbursed, and the booking is CLOSED."],
             ["6 · Breakdown / swap", "Mid-trip breakdowns put the cab in Vehicle Breakdown / Awaiting Replacement. Use Trip Assistance to swap the vehicle and continue."],
           ].map(([k, v]) => (
@@ -403,6 +403,13 @@ export default function CabBookingDetailPage() {
                   <InfoRow label="Category" value={cab.vehicle_category_name} icon={<DirectionsCar sx={{ fontSize: 14 }} />} />
                   <InfoRow label="Pickup" value={cab.pickup_location} icon={<LocationOn sx={{ fontSize: 14 }} />} />
                   <InfoRow label="Drop" value={cab.drop_location} icon={<LocationOn sx={{ fontSize: 14 }} />} />
+                  {(cab.stops?.length ?? 0) > 0 && (
+                    <InfoRow
+                      label="Stops"
+                      value={cab.stops!.map(s => s.name).filter(Boolean).join(" → ")}
+                      icon={<LocationOn sx={{ fontSize: 14 }} />}
+                    />
+                  )}
                   <InfoRow
                     label="Pickup Time"
                     value={cab.pickup_datetime ? format(new Date(cab.pickup_datetime), "dd MMM yyyy, hh:mm a") : null}

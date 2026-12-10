@@ -24,6 +24,8 @@ export interface CabBookingOut {
   vehicle_category_name: string | null;
   pickup_location: string | null;
   drop_location: string | null;
+  /** Places visited between pickup and drop (multi-way / detour bookings). */
+  stops?: { name?: string }[] | null;
   pickup_datetime: string | null;
   return_datetime?: string | null;
   pickup_latitude?: number | null;
