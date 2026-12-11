@@ -18,6 +18,7 @@ const CabBookingDetailPage     = lazy(() => import("../pages/bookings/CabBooking
 const HotelBookingDetailPage   = lazy(() => import("../pages/bookings/HotelBookingDetailPage"));
 const TourBookingDetailPage    = lazy(() => import("../pages/bookings/TourBookingDetailPage"));
 const HotelSwitchesPage        = lazy(() => import("../pages/bookings/HotelSwitchesPage"));
+const BookingCleanupPage       = lazy(() => import("../pages/bookings/BookingCleanupPage"));
 const PartnersPage             = lazy(() => import("../pages/partners/PartnersPage"));
 const DriversPage              = lazy(() => import("../pages/drivers/DriversPage"));
 const VehiclesPage             = lazy(() => import("../pages/vehicles/VehiclesPage"));
@@ -44,6 +45,8 @@ const TourBookingPage          = lazy(() => import("../pages/customer-care/TourB
 const TripAssistancePage       = lazy(() => import("../pages/trip-assistance/TripAssistancePage"));
 const CabOpsPage                = lazy(() => import("../pages/cab-ops/CabOpsPage"));
 const VehicleMaintenancePage    = lazy(() => import("../pages/vehicles/VehicleMaintenancePage"));
+const CabModelsPage             = lazy(() => import("../pages/cab-models/CabModelsPage"));
+const SelfDrivePage             = lazy(() => import("../pages/self-drive/SelfDrivePage"));
 const HotelCommissionAuditPage  = lazy(() => import("../pages/hotels/HotelCommissionAuditPage"));
 const CancellationRequestsPage  = lazy(() => import("../pages/cancellation/CancellationRequestsPage"));
 const CancellationPolicyPage    = lazy(() => import("../pages/cancellation/CancellationPolicyPage"));
@@ -57,6 +60,8 @@ const WebsitePagesListPage      = lazy(() => import("../pages/website-pages/Webs
 const WebsitePageEditorPage     = lazy(() => import("../pages/website-pages/WebsitePageEditorPage"));
 const OffersPage                = lazy(() => import("../pages/offers/OffersPage"));
 const RoutesPage                = lazy(() => import("../pages/cab-routes/RoutesPage"));
+const TaxiPackagesPage          = lazy(() => import("../pages/taxi-packages/TaxiPackagesPage"));
+const DestinationsPage          = lazy(() => import("../pages/destinations/DestinationsPage"));
 const PartnerApplicationsPage   = lazy(() => import("../pages/leads/PartnerApplicationsPage"));
 const ContactMessagesPage       = lazy(() => import("../pages/leads/ContactMessagesPage"));
 const EnquiriesPage             = lazy(() => import("../pages/leads/EnquiriesPage"));
@@ -101,6 +106,7 @@ export function AppRoutes() {
             {/* Bookings — list, master detail, cab detail */}
             <Route path="/bookings"                             element={<BookingsPage />} />
             <Route path="/bookings/switches"                    element={<HotelSwitchesPage />} />
+            <Route path="/bookings/cleanup"                     element={<BookingCleanupPage />} />
             <Route path="/bookings/:bookingId"                  element={<BookingMasterDetailPage />} />
             <Route path="/bookings/:bookingId/cab/:cabId"       element={<CabBookingDetailPage />} />
             <Route path="/bookings/:bookingId/hotel/:hotelId"   element={<HotelBookingDetailPage />} />
@@ -133,6 +139,8 @@ export function AppRoutes() {
             <Route path="/trip-assistance"                                     element={<TripAssistancePage />} />
             <Route path="/cab-ops"                                            element={<CabOpsPage />} />
             <Route path="/vehicles/maintenance"                               element={<VehicleMaintenancePage />} />
+            <Route path="/vehicles/cab-models"                                element={<CabModelsPage />} />
+            <Route path="/self-drive"                                        element={<SelfDrivePage />} />
             <Route path="/hotels/commission-audit"                            element={<HotelCommissionAuditPage />} />
             <Route path="/cancellation/requests"                              element={<CancellationRequestsPage />} />
             <Route path="/cancellation/policy"                                element={<CancellationPolicyPage />} />
@@ -161,6 +169,12 @@ export function AppRoutes() {
 
             {/* Cab routes — admin-managed intercity corridors for Popular Routes */}
             <Route path="/cab-routes"                   element={<RoutesPage />} />
+
+            {/* Taxi packages — fixed-route day trips with rate-card pricing */}
+            <Route path="/taxi-packages"                element={<TaxiPackagesPage />} />
+
+            {/* Destinations — places we drive to, linked to tours + fare engine */}
+            <Route path="/destinations"                 element={<DestinationsPage />} />
 
             {/* Website leads — partner applications + contact messages */}
             <Route path="/leads/partner-applications"  element={<PartnerApplicationsPage />} />

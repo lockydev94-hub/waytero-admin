@@ -6,6 +6,14 @@
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1";
 
 /**
+ * Multipart uploads get their own budget. The 15 s client timeout is right for
+ * a JSON call, but a file still has to travel to the API and then to
+ * Cloudinary — a 2 MB photo on a slow office line legitimately needs more.
+ * Everything that posts FormData passes this.
+ */
+export const UPLOAD_TIMEOUT_MS = 180_000;
+
+/**
  * Public website origin — used for "open in website" links so an admin can see
  * the page they just edited for real. 3002 is the customer-web dev port
  * (Frontend/customer-web/package.json); set VITE_SITE_URL for staging/prod.
@@ -41,14 +49,14 @@ export const NAV_KEYS = [
   "partner-support", "cab-rate-card",
   "chat", "callback-requests", "contact-messages", "enquiries",
   "partner-applications", "guest-feedback",
-  "partners", "drivers", "vehicles", "onboarding-docs", "vehicles-maintenance",
-  "hotels", "hotels-commission-audit", "tours", "cab-routes",
+  "partners", "drivers", "vehicles", "cab-models", "self-drive", "onboarding-docs", "vehicles-maintenance",
+  "hotels", "hotels-commission-audit", "tours", "cab-routes", "taxi-packages", "destinations",
   "payments", "wallets", "settlements", "handover-reconciliation", "coupons",
   "tax-gst", "reports",
   "cancellation-requests", "cancellation-policy", "account-deletion",
   "notices", "email-templates", "email-logs",
   "cms", "offers", "blog", "landing-pages", "website-pages",
-  "users", "work-hours", "audit", "settings", "branches",
+  "users", "work-hours", "audit", "settings", "branches", "booking-cleanup",
 ] as const;
 
 export type NavKey = typeof NAV_KEYS[number];
@@ -103,12 +111,16 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: "partners", label: "Partners", icon: "Handshake", path: "/partners", roles: ["SUPER_ADMIN","ADMIN","CCO","VERIFICATION_OFFICER"], keywords: "partner vendor business cab owner" },
       { key: "drivers", label: "Drivers", icon: "Person", path: "/drivers", roles: ["SUPER_ADMIN","ADMIN","CCO","VERIFICATION_OFFICER"], keywords: "driver cab driver employee" },
       { key: "vehicles", label: "Vehicles", icon: "DirectionsCar", path: "/vehicles", roles: ["SUPER_ADMIN","ADMIN","VERIFICATION_OFFICER"], keywords: "vehicle cab car fleet" },
+      { key: "cab-models", label: "Cab Models", icon: "DirectionsCar", path: "/vehicles/cab-models", roles: ["SUPER_ADMIN","ADMIN"], keywords: "cab model car swift dzire aura amaze innova image seo website" },
+      { key: "self-drive", label: "Self-Drive Rental", icon: "Key", path: "/self-drive", roles: ["SUPER_ADMIN","ADMIN","CCO"], keywords: "self drive car rental without driver per day deposit thar verna xl6 grand vitara book assign close settle" },
       { key: "onboarding-docs", label: "Onboarding Docs", icon: "Description", path: "/onboarding-docs", roles: ["SUPER_ADMIN","ADMIN","CCO","VERIFICATION_OFFICER"], keywords: "onboarding guide form pdf partner driver vehicle documents" },
       { key: "vehicles-maintenance", label: "Vehicle Maintenance", icon: "Build", path: "/vehicles/maintenance", roles: ["SUPER_ADMIN","ADMIN"], keywords: "maintenance service repair vehicle" },
       { key: "hotels", label: "Hotels", icon: "Hotel", path: "/hotels", roles: ["SUPER_ADMIN","ADMIN","VERIFICATION_OFFICER"], keywords: "hotel stay room property" },
       { key: "hotels-commission-audit", label: "Hotel Commission Audit", icon: "Receipt", path: "/hotels/commission-audit", roles: ["SUPER_ADMIN","ADMIN"], keywords: "commission hotel audit gst" },
       { key: "tours", label: "Tours", icon: "Tour", path: "/tours", roles: ["SUPER_ADMIN","ADMIN"], keywords: "tour package travel excursion" },
       { key: "cab-routes", label: "Cab Routes", icon: "AltRoute", path: "/cab-routes", roles: ["SUPER_ADMIN","ADMIN"], keywords: "route intercity outstation distance bhubaneswar odisha popular routes fare" },
+      { key: "taxi-packages", label: "Taxi Packages", icon: "Luggage", path: "/taxi-packages", roles: ["SUPER_ADMIN","ADMIN"], keywords: "taxi package day trip puri konark anugul round trip distance rate card custom price seo" },
+      { key: "destinations", label: "Destinations", icon: "TravelExplore", path: "/destinations", roles: ["SUPER_ADMIN","ADMIN"], keywords: "destination place puri konark chilika daringbadi distance landing page seo tour link" },
     ],
   },
   {
@@ -162,6 +174,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: "branches", label: "Branch Offices", icon: "Storefront", path: "/branches", roles: ["SUPER_ADMIN"], keywords: "branch office city location head office headquarters register" },
       { key: "users", label: "Users", icon: "ManageAccounts", path: "/users", roles: ["SUPER_ADMIN"], keywords: "user admin staff employee" },
       { key: "work-hours", label: "Work Hours", icon: "History", path: "/work-hours", roles: ["SUPER_ADMIN"], keywords: "attendance leave staff hours login time presence" },
+      { key: "booking-cleanup", label: "Booking Cleanup", icon: "DeleteSweep", path: "/bookings/cleanup", roles: ["SUPER_ADMIN"], keywords: "delete booking cleanup reset invoice numbering serial purge remove test data" },
       { key: "audit", label: "Audit Logs", icon: "History", path: "/audit", roles: ["SUPER_ADMIN","ADMIN"], keywords: "audit log activity trail" },
       { key: "settings", label: "Settings", icon: "Settings", path: "/settings", roles: ["SUPER_ADMIN"], keywords: "settings configuration system idle lock logout mpin" },
     ],
@@ -174,6 +187,7 @@ export const NAV_ITEMS: NavItem[] = NAV_SECTIONS.flatMap((s) => s.items);
 // Checked BEFORE the nav match: "/cms/pages/privacy" starts with the nav path
 // "/cms/pages" but is an editor, not the list.
 const TITLE_BY_PATH: Array<[RegExp, string]> = [
+  [/^\/bookings\/cleanup$/,                              "Booking Cleanup"],
   [/^\/bookings\/(?!switches$)[^/]+$/,                    "Booking Detail"],
   [/^\/bookings\/[^/]+\/cab\/[^/]+$/,                     "Cab Booking Detail"],
   [/^\/bookings\/[^/]+\/hotel\/[^/]+$/,                   "Hotel Booking Detail"],
@@ -187,6 +201,8 @@ const TITLE_BY_PATH: Array<[RegExp, string]> = [
   [/^\/tours\/custom-plan$/,                              "Custom Tour Plan"],
   [/^\/tours\/[^/]+$/,                                    "Tour Detail"],
   [/^\/cab-rate-card$/,                                   "Cab Rate Card"],
+  [/^\/vehicles\/cab-models$/,                            "Cab Models"],
+  [/^\/self-drive$/,                                      "Self-Drive Rental"],
   [/^\/customer-care\/cab-booking\/[^/]+$/,               "Customer Cab Bookings"],
   [/^\/customer-care\/hotel-booking\/[^/]+$/,             "Customer Hotel Bookings"],
   [/^\/customer-care\/tour-booking\/[^/]+$/,              "Customer Tour Bookings"],
